@@ -14,6 +14,15 @@ A data service for Unity. The game defines its own data classes as ScriptableObj
 - Data that a server must check. The saves are on the device and can be edited.
 - Plain values with no save needs. Use a plain field.
 
+<a id="what-it-needs"></a>
+
+## Requirements
+
+- Unity 6000.3 or later, as declared in `package.json`.
+- The Services module, `com.angrykoala.services` 2.0.0, listed in the project's `manifest.json`.
+- Tests need `com.unity.test-framework`.
+- The SRDebugger page needs SRDebugger in the project (see SRDebugger page below). SRDebugger is a paid asset and is not part of this repository. SRDebugger itself needs the Unity UI package and the built-in Animation module. Version 1.12.1 does not compile on Unity 6000.6; 1.13.2 does.
+
 ## Install
 
 Add the package to the project's `Packages/manifest.json`. The Services module must be listed too:
@@ -25,7 +34,9 @@ Add the package to the project's `Packages/manifest.json`. The Services module m
 
 Unity does not resolve git dependencies between packages. Each AngryKoala module must be listed in the project's own `manifest.json`.
 
-Minimum Unity version: 6000.3 (from `package.json`). Developed on Unity 6000.6.4f1.
+## Scene setup
+
+Place one `DataService` in the scene that owns the save session. Create one defaults asset for each `[DataFile]` container class and add it to the service list.
 
 ## Public interface
 
@@ -156,13 +167,11 @@ public sealed class ScoreCounter : MonoBehaviour
 
 `Score` is a property generated from `_score`. Run **Angry Koala > Data > Generate Properties** after writing the class (see Property generator below).
 
-## Rules
+<a id="rules"></a>
 
-**Containers and the list**
+## Lifecycle
 
 - One asset per class holds the defaults. The service makes a runtime copy of each asset in `Awake`. It never writes to the asset.
-- A class without `[DataFile]`, an empty entry in the list, a second entry of the same class, a file name that is not valid, and a file name another container already uses (ignoring case) are each logged as an error and skipped. Nothing throws at start, and a problem with one container does not stop the others.
-- One data service at a time. A second one that wakes while another is registered logs an error and loads and saves nothing, so two services cannot write over each other's files.
 - The module does not keep the service across scene loads. Put the service where it should live. When the service is destroyed, it deregisters, saves the changed containers and destroys its runtime copies. Code that outlives the service must ask the next service for its containers again.
 - A field that the saved file does not have keeps the asset's default. A new field therefore gets its default in an old save.
 - `Reset` keeps the same runtime object, so a reference you hold stays valid.
@@ -171,7 +180,6 @@ public sealed class ScoreCounter : MonoBehaviour
 
 - The service loads every container in `Awake`, and registers only after loading. Whoever finds the service finds the saved values already in place.
 - Resolve it in `Start` or later with `ServiceLocator.Get<IDataService>()`. For code that may run earlier, use `ServiceLocator.WhenRegistered<IDataService>(...)`.
-- `Get<T>` of a class that is not in the list logs an error and returns null. `TryGet<T>` returns false without logging.
 
 **Saved and build-only**
 
@@ -219,12 +227,12 @@ public sealed class ScoreCounter : MonoBehaviour
 
 - Warnings and errors are always logged. "Loaded" and "saved" lines appear only when Verbose is on.
 
-## What it needs
+## Errors
 
-- Unity 6000.3 or later.
-- The Services module, `com.angrykoala.services` 2.0.0, listed in the project's `manifest.json`.
-- Tests need `com.unity.test-framework`.
-- The SRDebugger page needs SRDebugger in the project (see SRDebugger page below). SRDebugger is a paid asset and is not part of this repository. SRDebugger itself needs the Unity UI package and the built-in Animation module. Version 1.12.1 does not compile on Unity 6000.6; 1.13.2 does.
+- A class without `[DataFile]`, an empty entry in the list, a second entry of the same class, a file name that is not valid, and a file name another container already uses (ignoring case) are each logged as an error and skipped. Nothing throws at start, and a problem with one container does not stop the others.
+- One data service at a time. A second one that wakes while another is registered logs an error and loads and saves nothing, so two services cannot write over each other's files.
+- `Get<T>` of a class that is not in the list logs an error and returns null. `TryGet<T>` returns false without logging.
+- If `MigrationFailed` is true, keep the current file and backup intact. Correct `Migrate` and retry on the next startup.
 
 ## Data Inspector
 
@@ -275,6 +283,8 @@ The demo has no script that reads these values. Use it to try the Inspectors and
 
 ## Tests
 
+For a Git package install, include `com.angrykoala.data` in `testables` in the project manifest.
+
 In the Editor, call `DataService.ConfigureTestFolder(string folderPath)` on the component before its `Awake`. Use a fresh absolute folder for defaults, or seed it with fixture files for migration tests. The method creates the folder if needed. A relative path or the normal save folder causes an exception. Failed setup prevents this service from loading and registering unless corrected before startup. A call after loading throws and leaves the active folder unchanged.
 
 - Play Mode tests in `Assets/Data/Tests/Runtime` cover loading, saving, pause, quit, reset, migration failure and retry, test isolation, obfuscation, unreadable files and errors in the list.
@@ -303,3 +313,7 @@ Also:
 - Remove the `Assets/Services` copy from the project, and list `com.angrykoala.services` 2.0.0 in `manifest.json`.
 - Write your data classes, create their assets, add them to the service's list, and run **Generate Properties**.
 - Resolve the service in `Start` or later, not in `Awake`.
+
+## Verified platforms
+
+The Game Development Template uses this package in the Unity 6000.6.4f1 Editor. Device behavior is unverified.
