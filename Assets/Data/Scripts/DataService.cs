@@ -57,10 +57,22 @@ namespace AngryKoala.Data
         private string _folderPath;
         private bool? _isDevelopmentBuild;
 
+#if UNITY_EDITOR
+        private bool _testFolderInvalid;
+#endif
+
         private const string _folderName = "Data";
 
         protected override void Awake()
         {
+#if UNITY_EDITOR
+            if (_testFolderInvalid)
+            {
+                Debug.LogError("DataService: test folder setup failed. This service loads and saves nothing.", this);
+                return;
+            }
+#endif
+
             if (IsSecondInstance())
             {
                 Debug.LogError(
@@ -206,6 +218,41 @@ namespace AngryKoala.Data
                 }
             }
         }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Call before Awake to isolate this service's files. Failed setup prevents loading the normal saves.
+        /// </summary>
+        public void ConfigureTestFolder(string folderPath)
+        {
+            if (_storage != null)
+            {
+                throw new InvalidOperationException("Configure the test folder before DataService loads.");
+            }
+
+            _testFolderInvalid = true;
+            if (folderPath == null)
+            {
+                throw new ArgumentNullException(nameof(folderPath));
+            }
+
+            if (!Path.IsPathFullyQualified(folderPath))
+            {
+                throw new ArgumentException("Supply an absolute test folder path.", nameof(folderPath));
+            }
+
+            string fullPath = Path.GetFullPath(folderPath);
+            if (string.Equals(fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    Path.GetFullPath(DefaultFolderPath), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The test folder must be separate from normal saves.", nameof(folderPath));
+            }
+
+            Directory.CreateDirectory(fullPath);
+            FolderPath = fullPath;
+            _testFolderInvalid = false;
+        }
+#endif
 
         public T Get<T>() where T : DataContainer
         {

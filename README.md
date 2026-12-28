@@ -63,6 +63,9 @@ public abstract class DataContainer : ScriptableObject
     // Called after a save written by an older version was loaded. savedJson is the raw JSON of that save.
     protected virtual void Migrate(int savedVersion, string savedJson);
 
+    // True if the last migration failed and writes are blocked for this container.
+    public bool MigrationFailed { get; }
+
     // The debug option settings of the fields, as set in the Inspector. Used by the SRDebugger page.
     public IReadOnlyList<SRDataOptionEntry> SRDataOptions { get; }
 }
@@ -195,6 +198,7 @@ public sealed class ScoreCounter : MonoBehaviour
 
 - Raise `Version` when a field is renamed, removed or changes meaning.
 - When a save has a lower version, `Migrate(savedVersion, savedJson)` is called after loading, and the next save writes the new version. The raw JSON is passed because the value of a renamed or removed field is not loaded into the container. `JsonUtility` ignores `[FormerlySerializedAs]`.
+- If `Migrate` throws, the runtime copy returns to its serialized values from just before migration. `MigrationFailed` becomes true. Manual and automatic saves skip that container and leave both files untouched. Other containers can still save. The next startup retries migration. A deliberate `Reset<T>()` or `ResetAll()` clears the block and applies the usual reset behavior, discarding the old values.
 - A save from a newer version loads as it is, with a warning, and keeps its version number when it is written again. Fields only the newer version has are lost in that write.
 - When you rename a class that has saves, set `FileName` to the old name. The file keeps its name.
 
@@ -271,7 +275,9 @@ The demo has no script that reads these values. Use it to try the Inspectors and
 
 ## Tests
 
-- Play Mode tests are in `Assets/Data/Tests/Runtime`: 37 cases for the service, covering loading, saving, pause, quit, reset, migration, obfuscation, unreadable files and errors in the list.
+In the Editor, call `DataService.ConfigureTestFolder(string folderPath)` on the component before its `Awake`. Use a fresh absolute folder for defaults, or seed it with fixture files for migration tests. The method creates the folder if needed. A relative path or the normal save folder causes an exception. Failed setup prevents this service from loading and registering unless corrected before startup. A call after loading throws and leaves the active folder unchanged.
+
+- Play Mode tests in `Assets/Data/Tests/Runtime` cover loading, saving, pause, quit, reset, migration failure and retry, test isolation, obfuscation, unreadable files and errors in the list.
 - Edit Mode tests are in `Assets/Data/Tests/Editor`: 40 cases for file storage, the property generator and the option utility.
 - SRDebugger tests are in `Assets/Data/SRDebugger/Tests/Editor`: 5 cases.
 

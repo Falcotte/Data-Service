@@ -597,7 +597,7 @@ namespace AngryKoala.Data
 
         private void OpenDataFolder()
         {
-            string folderPath = DataService.DefaultFolderPath;
+            string folderPath = ((DataService)target).FolderPath;
 
             try
             {

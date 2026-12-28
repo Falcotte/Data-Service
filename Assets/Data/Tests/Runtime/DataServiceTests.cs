@@ -514,6 +514,104 @@ namespace AngryKoala.Data.Tests
         }
 
         [Test]
+        public void FailedMigration_PreservesBothFilesAndRetriesOnceAfterFix()
+        {
+            const string fileName = nameof(TestThrowingData);
+            var storage = new DataStorage(_folderPath, _obfuscationKey);
+            storage.Write(fileName, obfuscate: false, new DataFileContent(1, null, "{\"_score\":3}"));
+            storage.Write(fileName, obfuscate: false, new DataFileContent(1, null, "{\"_score\":4}"));
+            byte[] original = File.ReadAllBytes(GetFilePath(fileName));
+            byte[] backup = File.ReadAllBytes(GetBackupPath(fileName));
+
+            LogAssert.Expect(LogType.Error, new Regex("TestThrowingData.Migrate threw"));
+            LogAssert.Expect(LogType.Exception, new Regex("Migrate failed on purpose"));
+            TestThrowingData asset = CreateAsset<TestThrowingData>();
+            DataService service = StartService(asset, CreateAsset<TestPlayerData>());
+            TestThrowingData container = service.Get<TestThrowingData>();
+            Assert.IsTrue(container.MigrationFailed);
+            Assert.AreEqual(4, container.Score);
+
+            container.Score = 8;
+            service.Get<TestPlayerData>().Level = 7;
+            service.Save<TestThrowingData>();
+            service.SaveAll();
+            service.SendMessage("OnApplicationPause", true);
+            service.SendMessage("OnApplicationQuit");
+            DestroyService();
+
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(GetFilePath(fileName)));
+            CollectionAssert.AreEqual(backup, File.ReadAllBytes(GetBackupPath(fileName)));
+            StringAssert.Contains("\"_level\":7", File.ReadAllText(GetFilePath(nameof(TestPlayerData))));
+
+            asset.AllowMigration = true;
+            TestThrowingData migrated = StartService(asset).Get<TestThrowingData>();
+            Assert.IsFalse(migrated.MigrationFailed);
+            Assert.AreEqual(5, migrated.Score);
+            Assert.AreEqual(1, migrated.MigrationCount);
+            DestroyService();
+
+            TestThrowingData reloaded = StartService(asset).Get<TestThrowingData>();
+            Assert.AreEqual(5, reloaded.Score);
+            Assert.AreEqual(0, reloaded.MigrationCount);
+        }
+
+        [Test]
+        public void Reset_AfterFailedMigration_AllowsSavingDefaultsEvenWhenValuesMatch()
+        {
+            var storage = new DataStorage(_folderPath, _obfuscationKey);
+            storage.Write(nameof(TestThrowingData), obfuscate: false, new DataFileContent(1, null, "{\"_score\":0}"));
+            LogAssert.Expect(LogType.Error, new Regex("TestThrowingData.Migrate threw"));
+            LogAssert.Expect(LogType.Exception, new Regex("Migrate failed on purpose"));
+            DataService service = StartService(CreateAsset<TestThrowingData>());
+
+            service.Reset<TestThrowingData>();
+
+            Assert.IsFalse(service.Get<TestThrowingData>().MigrationFailed);
+            storage.Read(nameof(TestThrowingData), DataFileKind.Current, obfuscate: false, out DataFileContent content);
+            Assert.AreEqual(2, content.Version);
+            Assert.AreEqual(0, service.Get<TestThrowingData>().Score);
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void ConfigureTestFolder_IsolatesReadsAndWritesAndRejectsLateChanges()
+        {
+            SaveLevel(7);
+            _serviceObject = new GameObject("DataService");
+            _serviceObject.SetActive(false);
+            DataService service = _serviceObject.AddComponent<DataService>();
+            service.ContainerAssets.Add(CreateAsset<TestPlayerData>());
+
+            service.ConfigureTestFolder(_folderPath);
+            _serviceObject.SetActive(true);
+
+            Assert.AreEqual(7, service.Get<TestPlayerData>().Level);
+            Assert.Throws<InvalidOperationException>(() => service.ConfigureTestFolder(Path.Combine(_folderPath, "late")));
+            service.Get<TestPlayerData>().Level = 8;
+            service.SaveAll();
+            StringAssert.Contains("\"_level\":8", File.ReadAllText(GetFilePath(nameof(TestPlayerData))));
+        }
+
+        [Test]
+        public void ConfigureTestFolder_InvalidPathPreventsRegistrationAndLoading()
+        {
+            _serviceObject = new GameObject("DataService");
+            _serviceObject.SetActive(false);
+            DataService service = _serviceObject.AddComponent<DataService>();
+            service.ContainerAssets.Add(CreateAsset<TestPlayerData>());
+
+            Assert.Throws<ArgumentNullException>(() => service.ConfigureTestFolder(null));
+            Assert.Throws<ArgumentException>(() => service.ConfigureTestFolder("relative"));
+            Assert.Throws<ArgumentException>(() => service.ConfigureTestFolder(Path.Combine(DataService.DefaultFolderPath, ".")));
+            LogAssert.Expect(LogType.Error, new Regex("test folder setup failed"));
+            _serviceObject.SetActive(true);
+
+            Assert.IsFalse(service.TryGet(out TestPlayerData _));
+            Assert.IsFalse(ServiceLocator.IsRegistered<IDataService>());
+        }
+#endif
+
+        [Test]
         public void Start_OfASecondService_LogsAnErrorAndLoadsAndSavesNothing()
         {
             DataService firstService = StartService(CreateAsset<TestPlayerData>());
