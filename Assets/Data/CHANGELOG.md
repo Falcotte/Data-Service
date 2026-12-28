@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-28
+
+### Added
+
+- Editor-only `DataService.ConfigureTestFolder` to isolate test saves before loading.
+
+### Fixed
+
+- A failed migration restores the pre-migration serialized values and sets `DataContainer.MigrationFailed`. The service preserves both files until a successful retry or an explicit reset.
+
 ## [2.0.0] - 2026-11-21
 
 ### Added

@@ -12,6 +12,11 @@ namespace AngryKoala.Data
         [SerializeField] [HideInInspector] private List<SRDataOptionEntry> _srDataOptions = new();
         public IReadOnlyList<SRDataOptionEntry> SRDataOptions => _srDataOptions;
 
+        /// <summary>
+        /// True when migration failed and the service is protecting the existing files until a retry or reset.
+        /// </summary>
+        public bool MigrationFailed { get; internal set; }
+
         internal List<SRDataOptionEntry> SRDataOptionList => _srDataOptions;
 
         internal int CurrentVersion => Version;

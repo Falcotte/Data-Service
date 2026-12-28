@@ -88,6 +88,11 @@ namespace AngryKoala.Data
 
         public bool NeedsWrite()
         {
+            if (Container.MigrationFailed)
+            {
+                return false;
+            }
+
             bool isMissingItsFile = Persistence == DataPersistence.Saved && !HasFile;
 
             return isMissingItsFile || !string.Equals(Container.ToSaveJson(), _lastJson, StringComparison.Ordinal);
@@ -106,7 +111,7 @@ namespace AngryKoala.Data
 
             _hasUnreadableFile = result == DataLoadResult.Backup || result == DataLoadResult.Unreadable;
 
-            bool needsRewrite = result == DataLoadResult.Backup || _wasMigrated;
+            bool needsRewrite = result == DataLoadResult.Backup || _wasMigrated || Container.MigrationFailed;
             _lastJson = needsRewrite ? null : Container.ToSaveJson();
 
             return result;
@@ -157,6 +162,11 @@ namespace AngryKoala.Data
                 throw new ArgumentNullException(nameof(storage));
             }
 
+            if (Container.MigrationFailed)
+            {
+                throw new InvalidOperationException($"Saving {FileName} is blocked because migration failed.");
+            }
+
             // A save made by a newer build keeps its version number, so that build does not migrate it twice.
             int version = Math.Max(_loadedVersion, Container.CurrentVersion);
 
@@ -177,6 +187,7 @@ namespace AngryKoala.Data
         public void ResetToDefaults()
         {
             Container.CopyValuesFrom(Source);
+            Container.MigrationFailed = false;
             _loadedVersion = 0;
         }
 
@@ -245,19 +256,23 @@ namespace AngryKoala.Data
 
         private void Migrate(DataFileContent content)
         {
+            string beforeMigration = JsonUtility.ToJson(Container);
+
             try
             {
                 Container.MigrateInternal(content.Version, content.Json);
+                _wasMigrated = true;
             }
             catch (Exception exception)
             {
+                Container.MigrationFailed = true;
+                JsonUtility.FromJsonOverwrite(beforeMigration, Container);
                 Debug.LogError(
                     $"{Source.GetType().Name}.Migrate threw while bringing a save from version {content.Version} " +
-                    $"to {Container.CurrentVersion}.", Source);
+                    $"to {Container.CurrentVersion}. Saving is blocked until migration succeeds or the container is reset.",
+                    Source);
                 Debug.LogException(exception, Source);
             }
-
-            _wasMigrated = true;
         }
 
         // A build-only container remembers which defaults its saved values were made from. Saved containers
