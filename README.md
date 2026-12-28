@@ -19,8 +19,8 @@ A data service for Unity. The game defines its own data classes as ScriptableObj
 Add the package to the project's `Packages/manifest.json`. The Services module must be listed too:
 
 ```json
-"com.angrykoala.data": "https://github.com/Falcotte/Data-Service.git?path=/Assets/Data#v2.0.0",
-"com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.0"
+"com.angrykoala.data": "https://github.com/Falcotte/Data-Service.git?path=/Assets/Data#v2.1.0",
+"com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.1"
 ```
 
 Unity does not resolve git dependencies between packages. Each AngryKoala module must be listed in the project's own `manifest.json`.
